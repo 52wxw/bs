@@ -1,22 +1,42 @@
 package com.inspect.model;
 
-import javax.persistence.*;
 import lombok.Data;
+import javax.persistence.*;
+import java.time.LocalDateTime;
 
+/**
+ * 设备实体类（与数据库表映射）
+ * 用Lombok的@Data自动生成getter/setter，解决方法未找到错误
+ */
 @Entity
-@Table(name = "device")
-@Data
+@Table(name = "device") // 对应数据库表名
+@Data // 关键：自动生成所有字段的getter、setter、toString等
 public class Device {
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @GeneratedValue(strategy = GenerationType.IDENTITY) // 自增主键
     private Integer id;
-    private String name;
-    private String ip;
-    private String vendor; // 华为/思科/H3C
-    private String model;  // AR1000/S5700等
-    private String protocol; // ssh/snmp
-    private String username;
-    @Column(name = "password_enc") // AES加密存储
-    private String passwordEnc;
-    private String status; // online/offline
+
+    @Column(nullable = false) // 非空约束
+    private String name; // 设备名称
+
+    @Column(unique = true, nullable = false) // IP唯一且非空
+    private String ip; // 管理IP
+
+    @Column(nullable = false)
+    private String vendor; // 厂商（华为/思科）
+
+    @Column(nullable = false)
+    private String model; // 设备型号
+
+    private String protocol = "ssh"; // 采集协议，默认ssh
+
+    @Column(nullable = false)
+    private String username; // 登录用户名
+
+    @Column(name = "password_enc", nullable = false) // 对应数据库字段password_enc
+    private String passwordEnc; // 加密后的密码（注意字段名：passwordEnc → getPasswordEnc()）
+
+    private String status = "offline"; // 状态：online/offline
+
+    private LocalDateTime createTime = LocalDateTime.now(); // 创建时间，默认当前时间
 }
