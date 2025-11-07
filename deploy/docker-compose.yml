@@ -9,6 +9,7 @@ services:
       - "3306:3306"
     volumes:
       - mysql_data:/var/lib/mysql
+      - ./sql/init.sql:/docker-entrypoint-initdb.d/init.sql  # 初始化表结构
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
       interval: 10s
@@ -22,9 +23,8 @@ services:
     volumes:
       - redis_data:/data
 
-  # 修正：build路径改为 ./device-service（根目录下的服务目录）
   device-service:
-    build: ./device-service  # 关键修正：去掉deploy/
+    build: ./device-service
     ports:
       - "8000:8000"
     environment:
@@ -36,42 +36,42 @@ services:
       mysql:
         condition: service_healthy
 
-  # 修正：build路径改为 ./collect-service
   collect-service:
-    build: ./collect-service  # 关键修正：去掉deploy/
+    build: ./collect-service
     ports:
       - "8001:8001"
     environment:
       - REDIS_URL=redis://redis:6379/0
     depends_on:
       - redis
+      - device-service
 
-  # 修正：build路径改为 ./ai-service
   ai-service:
-    build: ./ai-service  # 关键修正：去掉deploy/
+    build: ./ai-service
     ports:
       - "8002:8002"
     environment:
       - REDIS_URL=redis://redis:6379/0
-      - OLLAMA_URL=http://host.docker.internal:11434
+      - OLLAMA_URL=${OLLAMA_URL}
       - COLLECT_SERVICE_URL=http://collect-service:8001
       - BLOCKCHAIN_URL=http://blockchain:8545
+      - BLOCKCHAIN_CONTRACT_ADDRESS=${BLOCKCHAIN_CONTRACT_ADDRESS}
+      - BLOCKCHAIN_PRIVATE_KEY=${BLOCKCHAIN_PRIVATE_KEY}
     depends_on:
       - redis
       - collect-service
+      - blockchain
 
-  # 修正：build路径改为 ./frontend
   frontend:
-    build: ./frontend  # 关键修正：去掉deploy/
+    build: ./frontend
     ports:
       - "80:80"
     depends_on:
       - device-service
       - ai-service
 
-  # 修正：build路径改为 ./blockchain
   blockchain:
-    build: ./blockchain  # 关键修正：去掉deploy/
+    build: ./blockchain
     ports:
       - "8545:8545"
     volumes:

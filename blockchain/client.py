@@ -2,57 +2,44 @@ import requests
 import json
 import hashlib
 from web3 import Web3
+from dotenv import load_dotenv
+import os
+
+load_dotenv()
 
 class BlockchainClient:
     def __init__(self, chain_url):
         self.web3 = Web3(Web3.HTTPProvider(chain_url))
-        self.contract_address = "0xYourDeployedContractAddress"  # 合约部署后的地址
-        # 合约ABI（简化版）
-        self.contract_abi = [
-            {
-                "inputs": [
-                    {"name": "deviceId", "type": "string"},
-                    {"name": "opType", "type": "string"},
-                    {"name": "logHash", "type": "string"},
-                    {"name": "operator", "type": "string"}
-                ],
-                "name": "uploadLog",
-                "outputs": [],
-                "type": "function"
-            },
-            {
-                "inputs": [{"name": "logId", "type": "uint256"}],
-                "name": "getLog",
-                "outputs": [
-                    {"name": "deviceId", "type": "string"},
-                    {"name": "opType", "type": "string"},
-                    {"name": "logHash", "type": "string"},
-                    {"name": "timestamp", "type": "uint256"},
-                    {"name": "operator", "type": "string"}
-                ],
-                "type": "function"
-            }
-        ]
+        # 修复：从环境变量读取合约地址
+        self.contract_address = os.getenv("BLOCKCHAIN_CONTRACT_ADDRESS")
+        # 修复：从环境变量读取私钥，导入账户
+        self.account = self.web3.eth.account.from_key(os.getenv("BLOCKCHAIN_PRIVATE_KEY"))
+        self.contract_abi = json.load(open("contract/LogStore.abi"))
         self.contract = self.web3.eth.contract(address=self.contract_address, abi=self.contract_abi)
 
     def _calc_hash(self, content):
-        """计算内容的SHA256哈希"""
-        return hashlib.sha256(json.dumps(content).encode()).hexdigest()
+        """计算内容哈希"""
+        return hashlib.sha256(json.dumps(content, sort_keys=True).encode()).hexdigest()
 
     def upload_log(self, log_data, operator="system"):
-        """上传日志到区块链"""
+        """上传日志哈希到区块链"""
+        if not self.web3.is_connected():
+            raise Exception("区块链节点连接失败")
+        
         log_hash = self._calc_hash(log_data)
-        # 调用合约上传（使用默认账户）
-        tx_hash = self.contract.functions.uploadLog(
+        # 构建交易
+        tx = self.contract.functions.uploadLog(
             deviceId=str(log_data["device_id"]),
             opType=log_data["type"],
             logHash=log_hash,
             operator=operator
-        ).transact({"from": self.web3.eth.accounts[0]})
-        # 等待交易确认
+        ).build_transaction({
+            "from": self.account.address,
+            "nonce": self.web3.eth.get_transaction_count(self.account.address)
+        })
+        # 签名并发送交易
+        signed_tx = self.account.sign_transaction(tx)
+        tx_hash = self.web3.eth.send_raw_transaction(signed_tx.rawTransaction)
+        # 等待确认
         self.web3.eth.wait_for_transaction_receipt(tx_hash)
         return log_hash
-
-    def query_log(self, log_id):
-        """查询区块链日志"""
-        return self.contract.functions.getLog(log_id).call()
